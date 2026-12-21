@@ -3146,5 +3146,92 @@
         });
       })();
     </script>
+
+    <script>
+    /* Same-WiFi LAN sync + admin gate.
+       Local server (node server.js): real admin login (default admin/admin,
+       change via ADMIN_PASSWORD), orders/history shared in server data.json.
+       GitHub Pages static demo: client-side admin/admin gate only (not real
+       security), data stays in this browser's localStorage. */
+    (async function(){
+      var serverMode=false, isAdmin=false;
+      try{
+        var r=await fetch('/api/admin/session',{headers:{'Accept':'application/json'}});
+        if(r.ok){var j=await r.json(); if(j&&j.serverMode){serverMode=true; isAdmin=!!j.admin;}}
+      }catch(e){}
+      function gate(demo){
+        var o=document.createElement('div');
+        o.id='admin-gate';
+        o.style.cssText='position:fixed;inset:0;background:#fff7ed;z-index:9999;display:flex;align-items:center;justify-content:center;padding:16px';
+        o.innerHTML='<form id="admin-gate-form" style="background:#fff;border:1px solid #fed7aa;border-radius:16px;padding:28px;width:min(92vw,360px);box-shadow:0 4px 20px rgba(0,0,0,.08)">'
+          +'<h1 style="font-size:1.3rem;margin:0 0 4px">🔒 Admin login</h1>'
+          +'<p style="color:#6b7280;font-size:.9rem">POS / admin only. Customers ordering from a table do not need a password.'
+          +(demo?'<br>Static demo gate — login <b>admin</b> / <b>admin</b>. Real security needs the same-WiFi server (node server.js).':'')
+          +'</p><label style="font-weight:600;display:block;margin:14px 0 4px">Username</label>'
+          +'<input id="ag-u" value="admin" autocomplete="username" required style="width:100%;box-sizing:border-box;padding:11px;border:1px solid #d1d5db;border-radius:10px">'
+          +'<label style="font-weight:600;display:block;margin:14px 0 4px">Password</label>'
+          +'<input id="ag-p" type="password" autocomplete="current-password" required style="width:100%;box-sizing:border-box;padding:11px;border:1px solid #d1d5db;border-radius:10px">'
+          +'<button style="width:100%;margin-top:18px;background:#f97316;color:#fff;border:0;border-radius:12px;padding:13px;font-weight:700;cursor:pointer">Login</button>'
+          +'<p id="ag-msg" style="color:#b91c1c;font-size:.9rem"></p></form>';
+        document.body.appendChild(o);
+        document.getElementById('ag-p').focus();
+        document.getElementById('admin-gate-form').addEventListener('submit',async function(e){
+          e.preventDefault();
+          var u=document.getElementById('ag-u').value, pw=document.getElementById('ag-p').value;
+          if(demo){
+            if(u==='admin'&&pw==='admin'){sessionStorage.setItem('restrontDemoAdmin','1');o.remove();}
+            else document.getElementById('ag-msg').textContent='Wrong username or password.';
+            return;
+          }
+          var resp=await fetch('/api/admin/login',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({username:u,password:pw})});
+          if(resp.ok) location.reload();
+          else document.getElementById('ag-msg').textContent='Wrong username or password.';
+        });
+      }
+      if(serverMode && !isAdmin){ gate(false); return; }
+      if(!serverMode && sessionStorage.getItem('restrontDemoAdmin')!=='1'){ gate(true); }
+      if(!serverMode) return;
+      // Logged-in admin on LAN: sync POS <-> server (shared memory/history).
+      var logout=document.createElement('button');
+      logout.textContent='Admin logout';
+      logout.className='btn btn-sm btn-outline-secondary';
+      logout.style.cssText='position:fixed;right:12px;bottom:12px;z-index:999';
+      logout.addEventListener('click',async function(){
+        await fetch('/api/admin/logout',{method:'POST'}); location.reload();
+      });
+      document.body.appendChild(logout);
+      var pushTimer=null, pushing=false;
+      function push(){
+        clearTimeout(pushTimer);
+        pushTimer=setTimeout(async function(){
+          if(pushing) return; pushing=true;
+          try{ await fetch('/api/admin/data',{method:'PUT',headers:{'Content-Type':'application/json'},body:JSON.stringify(restaurantData)}); }
+          catch(e){} pushing=false;
+        },400);
+      }
+      if(typeof saveData==='function'){
+        var origSave=saveData;
+        saveData=function(){ origSave(); push(); };
+      }
+      async function pull(){
+        try{
+          var resp=await fetch('/api/admin/data');
+          if(!resp.ok) return;
+          var srv=await resp.json();
+          var before=JSON.stringify(restaurantData.orders||[]);
+          var after=JSON.stringify(srv.orders||[]);
+          if(before!==after){
+            restaurantData.orders=srv.orders;
+            if(Array.isArray(srv.tables)) restaurantData.tables=srv.tables;
+            localStorage.setItem('restaurantData',JSON.stringify(restaurantData));
+            ['updateDashboard','updateKitchenOrders','updateOrderHistory','updateTablesView','updateOccupiedTablesView']
+              .forEach(function(fn){ try{ if(typeof window[fn]==='function') window[fn](); }catch(e){} });
+            if(typeof showNotification==='function') showNotification('New order received (same WiFi)','success');
+          }
+        }catch(e){}
+      }
+      pull(); setInterval(pull,5000);
+    })();
+    </script>
 </body>
 </html>

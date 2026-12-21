@@ -39,7 +39,7 @@ a{color:var(--accent)} .qr-grid{display:grid;grid-template-columns:repeat(auto-f
 <main>
   <section id="staff" hidden>
     <div class="card"><h2>Table QR codes (staff)</h2>
-    <p class="muted">Print one per table. Customers scan and order from their phone; the table number is fixed from the QR code and cannot be changed while ordering. Orders appear in the POS Dashboard / Kitchen as pending (refresh POS to see new orders on this device).</p>
+    <p class="muted">Print one per table. QR codes below are generated from this device's current address — open this page on the restaurant PC (same WiFi server) so QR codes point to the local server, e.g. http://192.168.1.10:3000/order.html?table=1. Customers scan and order from their phone on the same WiFi, no password; the table number is fixed from the QR code and cannot be changed. Orders sync to the admin POS Dashboard / Kitchen / History.</p><p class="muted" id="staff-auth"></p>
     <div class="qr-grid" id="qr-grid"></div></div>
   </section>
 
@@ -68,7 +68,7 @@ a{color:var(--accent)} .qr-grid{display:grid;grid-template-columns:repeat(auto-f
 <div class="bar" id="bar"><strong id="total">Total ₹0.00</strong><button id="place" disabled>Place order</button></div>
 
 <script>
-(function(){
+(async function(){
 "use strict";
 var DEFAULTS={name:"My Restaurant",menuItems:[
 {id:'item1',name:'Margherita Pizza',price:8.99,category:'Main Course'},
@@ -85,6 +85,17 @@ settings:{currencySymbol:'₹',taxes:[{name:'CGST',percentage:2.5},{name:'SGST',
 orders:[]};
 function load(){try{var d=JSON.parse(localStorage.getItem('restaurantData'));if(d&&Array.isArray(d.menuItems))return d;}catch(e){}return JSON.parse(JSON.stringify(DEFAULTS));}
 var data=load();
+var serverMode=false;
+try{
+  var _r=await fetch('/api/menu',{headers:{'Accept':'application/json'}});
+  if(_r.ok){var _m=await _r.json();
+    if(_m&&Array.isArray(_m.menuItems)){serverMode=true;
+      data.name=_m.name||data.name;data.menuItems=_m.menuItems;
+      data.categories=_m.categories||data.categories;
+      data.tables=(_m.tables&&_m.tables.length)?_m.tables:data.tables;
+      data.settings=_m.settings||data.settings;}
+  }
+}catch(e){/* GitHub Pages / static demo: localStorage fallback */}
 var cur=(data.settings&&data.settings.currencySymbol)||'₹';
 var taxes=(data.settings&&data.settings.taxes)||[];
 var cart={},cat='All';
@@ -96,6 +107,10 @@ function money(n){return cur+Number(n||0).toFixed(2)}
 if(params.get('staff')==='1'){
   $('staff').hidden=false;$('customer').hidden=true;$('bar').hidden=true;
   $('table-label').textContent='Staff: table QR codes';
+  if(serverMode){try{var _s=await (await fetch('/api/admin/session')).json();
+    if(!_s.admin){$('staff-auth').innerHTML='🔒 You are not logged in as admin on this device. <a href="/">Admin login</a> first, then print QR codes.';}
+    else{$('staff-auth').textContent='✅ Logged in as admin. QR codes point to this same-WiFi server.';}
+  }catch(e){}}
   var base=location.origin+location.pathname;
   $('qr-grid').innerHTML=(data.tables||[]).map(function(t){
     var url=base+'?table='+encodeURIComponent(t.number);
@@ -150,7 +165,35 @@ document.addEventListener('click',function(e){
  if(dec){var id=dec.dataset.dec;cart[id]=Math.max(0,(cart[id]||0)-1);if(!cart[id])delete cart[id];render();}
  if(c){cat=c.dataset.cat;render();}
 });
-$('place').addEventListener('click',function(){
+$('place').addEventListener('click',async function(){
+ var t0=totals();if(!t0.count)return;
+ if(serverMode){
+   var tableNumber0=currentTable();
+   var payload={tableNumber:tableNumber0,
+     items:Object.keys(cart).map(function(id){return{id:id,quantity:cart[id]};}),
+     customerName:$('name').value.trim(),customerPhone:$('phone').value.trim(),
+     notes:$('notes').value.trim()};
+   $('place').disabled=true;
+   try{
+     var resp=await fetch('/api/orders',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(payload)});
+     var out=await resp.json();
+     if(!resp.ok)throw new Error(out.error||'Order failed');
+     cart={};$('notes').value='';render();
+     $('msg').innerHTML='<div class="card ok"><strong>Order placed for Table '+tableNumber0+' ✅</strong><br>Order #'+esc(out.order.id)+' · '+money(t0.total)+'<br><span class="muted" id="order-status">Kitchen has it as pending. Staff will confirm and take payment.</span></div>';
+     $('msg').scrollIntoView({behavior:'smooth'});
+     var oid=out.order.id;
+     var poll=setInterval(async function(){try{
+       var st=await (await fetch('/api/orders/'+encodeURIComponent(oid)+'/status')).json();
+       var el=document.getElementById('order-status');
+       if(el)el.textContent='Order status: '+(st.kitchenStatus||st.status)+' · Staff will confirm and take payment.';
+       if(st.status==='completed'||st.kitchenStatus==='completed')clearInterval(poll);
+     }catch(e){clearInterval(poll);}},5000);
+   }catch(err){
+     $('msg').innerHTML='<div class="card err">Could not send order to restaurant server. Check you are on the restaurant WiFi, then try again or call staff.</div>';
+     render();
+   }
+   return;
+ }
  var t=totals();if(!t.count)return;
  var fresh=load(); // re-read so we don't overwrite POS changes on this device
  var tableNumber=currentTable(); // QR table is fixed and always wins
