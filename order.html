@@ -1,0 +1,157 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Order from your table</title>
+<meta name="description" content="Scan, browse the menu and order from your table.">
+<meta name="theme-color" content="#1f2937">
+<style>
+:root{--ink:#1f2937;--accent:#f97316;--bg:#fff7ed;--card:#fff;--muted:#6b7280;--line:#fed7aa}
+*{box-sizing:border-box}body{margin:0;font-family:system-ui,-apple-system,Segoe UI,Roboto,sans-serif;background:var(--bg);color:var(--ink)}
+header{background:var(--ink);color:#fff;padding:20px 16px;position:sticky;top:0;z-index:5}
+header h1{margin:0;font-size:1.35rem}header p{margin:4px 0 0;color:#fdba74}
+main{max-width:760px;margin:0 auto;padding:16px 14px 120px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:14px;margin:0 0 12px;box-shadow:0 1px 4px rgba(0,0,0,.06)}
+label{font-weight:600;display:block;margin:10px 0 4px}
+input,select,textarea{width:100%;padding:11px;border:1px solid #d1d5db;border-radius:10px;font-size:1rem}
+.cats{display:flex;gap:8px;overflow-x:auto;padding:4px 0 12px}
+.cats button{white-space:nowrap;border:1px solid var(--line);background:#fff;border-radius:999px;padding:8px 14px;cursor:pointer}
+.cats button.on{background:var(--accent);color:#fff;border-color:var(--accent)}
+.item{display:flex;justify-content:space-between;gap:12px;align-items:center}
+.item h3{margin:0 0 4px;font-size:1.05rem}.price{color:var(--accent);font-weight:700}.muted{color:var(--muted);font-size:.9rem}
+.qty{display:flex;align-items:center;gap:10px}.qty button{width:38px;height:38px;border-radius:50%;border:0;background:var(--ink);color:#fff;font-size:1.2rem;cursor:pointer}
+.qty button.add{background:var(--accent);width:auto;border-radius:999px;padding:0 16px;font-size:1rem}
+.bar{position:fixed;left:0;right:0;bottom:0;background:#fff;border-top:1px solid var(--line);padding:12px 16px;display:flex;justify-content:space-between;align-items:center;gap:12px}
+.bar button{background:var(--accent);color:#fff;border:0;border-radius:12px;padding:14px 20px;font-size:1rem;font-weight:700;cursor:pointer}
+.bar button:disabled{background:#d1d5db;cursor:not-allowed}
+.ok{background:#ecfdf5;border-color:#a7f3d0}.err{background:#fef2f2;border-color:#fecaca}
+a{color:var(--accent)} .qr-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(180px,1fr));gap:12px}
+.qr-grid img{width:100%;max-width:180px;display:block;margin:8px auto}
+:focus-visible{outline:3px solid var(--accent);outline-offset:2px}
+@media(prefers-reduced-motion:reduce){*{transition:none!important}}
+</style>
+</head>
+<body>
+<header><h1 id="rest-name">Order from your table</h1><p id="table-label">Browse the menu and place your order</p></header>
+<main>
+  <section id="staff" hidden>
+    <div class="card"><h2>Table QR codes (staff)</h2>
+    <p class="muted">Print one per table. Customers scan and order from their phone. Orders appear in the POS Dashboard / Kitchen as pending (refresh POS to see new orders on this device).</p>
+    <div class="qr-grid" id="qr-grid"></div></div>
+  </section>
+
+  <section id="customer">
+    <div class="card">
+      <label for="table">Your table number</label>
+      <select id="table"></select>
+      <label for="name">Your name (optional)</label>
+      <input id="name" autocomplete="name" placeholder="e.g. Rama">
+      <label for="phone">Phone (optional)</label>
+      <input id="phone" type="tel" autocomplete="tel" placeholder="Optional">
+    </div>
+    <nav class="cats" id="cats" aria-label="Menu categories"></nav>
+    <div id="menu"></div>
+    <div class="card">
+      <label for="notes">Notes for kitchen (optional)</label>
+      <textarea id="notes" rows="2" placeholder="Less spicy, no onion…"></textarea>
+      <p class="muted" id="tax-note"></p>
+    </div>
+    <div id="msg" role="status" aria-live="polite"></div>
+  </section>
+</main>
+<div class="bar" id="bar"><strong id="total">Total ₹0.00</strong><button id="place" disabled>Place order</button></div>
+
+<script>
+(function(){
+"use strict";
+var DEFAULTS={name:"My Restaurant",menuItems:[
+{id:'item1',name:'Margherita Pizza',price:8.99,category:'Main Course'},
+{id:'item2',name:'Pepperoni Pizza',price:10.99,category:'Main Course'},
+{id:'item3',name:'Caesar Salad',price:6.99,category:'Appetizers'},
+{id:'item4',name:'Garlic Bread',price:4.99,category:'Appetizers'},
+{id:'item5',name:'Chocolate Cake',price:5.99,category:'Desserts'},
+{id:'item6',name:'Ice Cream',price:3.99,category:'Desserts'},
+{id:'item7',name:'Coca Cola',price:2.49,category:'Beverages'},
+{id:'item8',name:'Orange Juice',price:3.49,category:'Beverages'}],
+categories:['Main Course','Appetizers','Desserts','Beverages'],
+tables:[1,2,3,4,5].map(function(n){return{number:n,capacity:4,status:'available'}}),
+settings:{currencySymbol:'₹',taxes:[{name:'CGST',percentage:2.5},{name:'SGST',percentage:2.5},{name:'Service Charge',percentage:5}]},
+orders:[]};
+function load(){try{var d=JSON.parse(localStorage.getItem('restaurantData'));if(d&&Array.isArray(d.menuItems))return d;}catch(e){}return JSON.parse(JSON.stringify(DEFAULTS));}
+var data=load();
+var cur=(data.settings&&data.settings.currencySymbol)||'₹';
+var taxes=(data.settings&&data.settings.taxes)||[];
+var cart={},cat='All';
+var params=new URLSearchParams(location.search);
+var $=function(id){return document.getElementById(id)};
+function esc(s){return String(s==null?'':s).replace(/[&<>"']/g,function(c){return{'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]})}
+function money(n){return cur+Number(n||0).toFixed(2)}
+
+if(params.get('staff')==='1'){
+  $('staff').hidden=false;$('customer').hidden=true;$('bar').hidden=true;
+  $('table-label').textContent='Staff: table QR codes';
+  var base=location.origin+location.pathname;
+  $('qr-grid').innerHTML=(data.tables||[]).map(function(t){
+    var url=base+'?table='+encodeURIComponent(t.number);
+    var qr='https://api.qrserver.com/v1/create-qr-code/?size=220x220&data='+encodeURIComponent(url);
+    return '<div class="card" style="text-align:center"><strong>Table '+esc(t.number)+'</strong><img alt="QR code for table '+esc(t.number)+'" src="'+qr+'"><a href="'+esc(url)+'">'+esc(url)+'</a></div>';
+  }).join('')||'<p>No tables set up in POS yet.</p>';
+  return;
+}
+
+$('rest-name').textContent=(data.name||'My Restaurant')+' — order from your table';
+var tables=(data.tables&&data.tables.length?data.tables:DEFAULTS.tables);
+$('table').innerHTML=tables.map(function(t){return '<option value="'+esc(t.number)+'">Table '+esc(t.number)+'</option>'}).join('');
+var wanted=params.get('table');
+if(wanted&&tables.some(function(t){return String(t.number)===String(wanted)})){$('table').value=String(wanted);}
+function setLabel(){$('table-label').textContent='You are ordering for Table '+$('table').value;}
+$('table').addEventListener('change',setLabel);setLabel();
+$('tax-note').textContent=taxes.length?('Total includes '+taxes.map(function(t){return t.name+' '+t.percentage+'%'}).join(', ')+'. Pay at counter / to staff.'):'Pay at counter / to staff.';
+
+var cats=['All'].concat(data.categories&&data.categories.length?data.categories:[...new Set(data.menuItems.map(function(i){return i.category}))]);
+function renderCats(){$('cats').innerHTML=cats.map(function(c){return '<button type="button" data-cat="'+esc(c)+'" class="'+(c===cat?'on':'')+'">'+esc(c)+'</button>'}).join('');}
+function totals(){var sub=0,count=0;Object.keys(cart).forEach(function(id){var it=data.menuItems.find(function(m){return m.id===id});if(it){sub+=it.price*cart[id];count+=cart[id];}});
+ var tax=taxes.reduce(function(s,t){return s+sub*(Number(t.percentage)||0)/100},0);return{sub:sub,tax:tax,total:sub+tax,count:count};}
+function render(){
+ renderCats();
+ var items=data.menuItems.filter(function(i){return cat==='All'||i.category===cat});
+ $('menu').innerHTML=items.map(function(i){var q=cart[i.id]||0;
+  return '<div class="card item"><div><h3>'+esc(i.name)+'</h3><div class="muted">'+esc(i.category||'')+'</div><div class="price">'+money(i.price)+'</div></div>'+
+  (q?'<div class="qty"><button type="button" aria-label="Remove one '+esc(i.name)+'" data-dec="'+esc(i.id)+'">−</button><strong>'+q+'</strong><button type="button" aria-label="Add one '+esc(i.name)+'" data-inc="'+esc(i.id)+'">+</button></div>'
+    :'<div class="qty"><button type="button" class="add" data-inc="'+esc(i.id)+'">Add</button></div>')+'</div>';}).join('')||'<div class="card">No menu items yet. Please ask staff.</div>';
+ var t=totals();$('total').textContent='Total '+money(t.total)+(t.count?' · '+t.count+' item'+(t.count>1?'s':''):'');
+ $('place').disabled=!t.count;
+}
+document.addEventListener('click',function(e){
+ var inc=e.target.closest('[data-inc]'),dec=e.target.closest('[data-dec]'),c=e.target.closest('[data-cat]');
+ if(inc){cart[inc.dataset.inc]=(cart[inc.dataset.inc]||0)+1;render();}
+ if(dec){var id=dec.dataset.dec;cart[id]=Math.max(0,(cart[id]||0)-1);if(!cart[id])delete cart[id];render();}
+ if(c){cat=c.dataset.cat;render();}
+});
+$('place').addEventListener('click',function(){
+ var t=totals();if(!t.count)return;
+ var fresh=load(); // re-read so we don't overwrite POS changes on this device
+ var tableNumber=parseInt($('table').value,10);
+ var items=Object.keys(cart).map(function(id){var it=fresh.menuItems.find(function(m){return m.id===id})||data.menuItems.find(function(m){return m.id===id});
+   return{id:id,name:it.name,price:it.price,quantity:cart[id]};});
+ var order={id:'ORD-'+Date.now().toString().slice(-6)+Math.random().toString(36).slice(2,5).toUpperCase(),
+   items:items,customerName:$('name').value.trim()||'Table '+tableNumber+' customer',
+   customerPhone:$('phone').value.trim(),orderType:'dine-in',tableNumber:tableNumber,
+   date:new Date().toISOString(),status:'pending',kitchenStatus:'pending',
+   source:'customer-table',notes:$('notes').value.trim()};
+ fresh.orders=Array.isArray(fresh.orders)?fresh.orders:[];
+ fresh.orders.push(order);
+ var tbl=(fresh.tables||[]).find(function(x){return x.number===tableNumber});
+ if(tbl){tbl.status='occupied';tbl.currentOrderId=order.id;}
+ try{localStorage.setItem('restaurantData',JSON.stringify(fresh));}
+ catch(err){$('msg').innerHTML='<div class="card err">Could not place order on this device. Please call staff.</div>';return;}
+ data=fresh;cart={};$('notes').value='';render();
+ $('msg').innerHTML='<div class="card ok"><strong>Order placed for Table '+tableNumber+' ✅</strong><br>Order #'+esc(order.id)+' · '+money(t.total)+'<br><span class="muted">Kitchen has it as pending. Staff will confirm and take payment.</span></div>';
+ $('msg').scrollIntoView({behavior:'smooth'});
+});
+render();
+})();
+</script>
+</body>
+</html>
