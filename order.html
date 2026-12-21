@@ -26,6 +26,8 @@ input,select,textarea{width:100%;padding:11px;border:1px solid #d1d5db;border-ra
 .bar button{background:var(--accent);color:#fff;border:0;border-radius:12px;padding:14px 20px;font-size:1rem;font-weight:700;cursor:pointer}
 .bar button:disabled{background:#d1d5db;cursor:not-allowed}
 .ok{background:#ecfdf5;border-color:#a7f3d0}.err{background:#fef2f2;border-color:#fecaca}
+.fixed-table{background:var(--ink);color:#fff;border-radius:12px;padding:14px;text-align:center;margin-bottom:6px}.fixed-table strong{font-size:1.5rem;display:block}.fixed-table span{color:#fdba74;font-size:.9rem}
+select:disabled{background:#f3f4f6;color:var(--ink);opacity:1}
 a{color:var(--accent)} .qr-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(180px,1fr));gap:12px}
 .qr-grid img{width:100%;max-width:180px;display:block;margin:8px auto}
 :focus-visible{outline:3px solid var(--accent);outline-offset:2px}
@@ -37,14 +39,17 @@ a{color:var(--accent)} .qr-grid{display:grid;grid-template-columns:repeat(auto-f
 <main>
   <section id="staff" hidden>
     <div class="card"><h2>Table QR codes (staff)</h2>
-    <p class="muted">Print one per table. Customers scan and order from their phone. Orders appear in the POS Dashboard / Kitchen as pending (refresh POS to see new orders on this device).</p>
+    <p class="muted">Print one per table. Customers scan and order from their phone; the table number is fixed from the QR code and cannot be changed while ordering. Orders appear in the POS Dashboard / Kitchen as pending (refresh POS to see new orders on this device).</p>
     <div class="qr-grid" id="qr-grid"></div></div>
   </section>
 
   <section id="customer">
     <div class="card">
+      <div class="fixed-table" id="fixed-table" hidden><strong id="fixed-table-name">Table</strong><span>Fixed from your table QR code — cannot be changed</span></div>
+      <div id="table-picker">
       <label for="table">Your table number</label>
       <select id="table"></select>
+      </div>
       <label for="name">Your name (optional)</label>
       <input id="name" autocomplete="name" placeholder="e.g. Rama">
       <label for="phone">Phone (optional)</label>
@@ -104,9 +109,25 @@ $('rest-name').textContent=(data.name||'My Restaurant')+' — order from your ta
 var tables=(data.tables&&data.tables.length?data.tables:DEFAULTS.tables);
 $('table').innerHTML=tables.map(function(t){return '<option value="'+esc(t.number)+'">Table '+esc(t.number)+'</option>'}).join('');
 var wanted=params.get('table');
-if(wanted&&tables.some(function(t){return String(t.number)===String(wanted)})){$('table').value=String(wanted);}
-function setLabel(){$('table-label').textContent='You are ordering for Table '+$('table').value;}
-$('table').addEventListener('change',setLabel);setLabel();
+var fixedTable=null;
+if(wanted!==null&&/^\d+$/.test(String(wanted).trim())&&parseInt(wanted,10)>0){fixedTable=parseInt(wanted,10);}
+if(fixedTable!==null){
+  if(!tables.some(function(t){return Number(t.number)===fixedTable})){
+    var opt=document.createElement('option');opt.value=String(fixedTable);opt.textContent='Table '+fixedTable;$('table').appendChild(opt);
+  }
+  $('table').value=String(fixedTable);
+  $('table').disabled=true;
+  $('table').setAttribute('aria-readonly','true');
+  $('table-picker').hidden=true;
+  $('fixed-table-name').textContent='Table '+fixedTable;
+  $('fixed-table').hidden=false;
+}
+function currentTable(){return fixedTable!==null?fixedTable:parseInt($('table').value,10);}
+function setLabel(){$('table-label').textContent='You are ordering for Table '+currentTable()+(fixedTable!==null?' (fixed)':'');}
+$('table').addEventListener('change',function(){
+  if(fixedTable!==null){$('table').value=String(fixedTable);} // ignore any attempt to change QR table
+  setLabel();
+});setLabel();
 $('tax-note').textContent=taxes.length?('Total includes '+taxes.map(function(t){return t.name+' '+t.percentage+'%'}).join(', ')+'. Pay at counter / to staff.'):'Pay at counter / to staff.';
 
 var cats=['All'].concat(data.categories&&data.categories.length?data.categories:[...new Set(data.menuItems.map(function(i){return i.category}))]);
@@ -132,7 +153,7 @@ document.addEventListener('click',function(e){
 $('place').addEventListener('click',function(){
  var t=totals();if(!t.count)return;
  var fresh=load(); // re-read so we don't overwrite POS changes on this device
- var tableNumber=parseInt($('table').value,10);
+ var tableNumber=currentTable(); // QR table is fixed and always wins
  var items=Object.keys(cart).map(function(id){var it=fresh.menuItems.find(function(m){return m.id===id})||data.menuItems.find(function(m){return m.id===id});
    return{id:id,name:it.name,price:it.price,quantity:cart[id]};});
  var order={id:'ORD-'+Date.now().toString().slice(-6)+Math.random().toString(36).slice(2,5).toUpperCase(),
