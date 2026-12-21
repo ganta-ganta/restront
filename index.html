@@ -3,7 +3,13 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Restaurant Billing System</title>
+    <title>Restaurant POS — Billing, Tables, Kitchen & Reports</title>
+    <meta name="description" content="A responsive restaurant point-of-sale and billing system for orders, table management, kitchen workflow, menus, reports and tablet ordering.">
+    <meta name="theme-color" content="#172033">
+    <meta property="og:title" content="Restaurant POS">
+    <meta property="og:description" content="Billing, tables, kitchen, menu, reports and tablet ordering in one responsive web app.">
+    <meta property="og:type" content="website">
+    <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%23f97316'/%3E%3Ctext x='32' y='42' font-size='30' text-anchor='middle' fill='white' font-family='Arial' font-weight='700'%3ER%3C/text%3E%3C/svg%3E">
     <!-- Bootstrap CSS -->
     <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css" rel="stylesheet">
     <!-- Font Awesome -->
@@ -151,9 +157,33 @@
                 display: none !important;
             }
         }
+    
+        /* Professional POS theme (2026 refresh) */
+        :root{--ink:#172033;--muted:#667085;--brand:#f97316;--brand-dark:#ea580c;--surface:#fff;--line:#e6eaf0;--bg:#f4f6fa;--radius:16px;--shadow:0 10px 30px rgba(16,24,40,.07)}
+        html{scroll-behavior:smooth} body{background:var(--bg);color:var(--ink);font-family:Inter,ui-sans-system,system-ui,-apple-system,"Segoe UI",Roboto,Arial,sans-serif}
+        .skip-link{position:absolute;left:-9999px;top:auto;width:1px;height:1px;overflow:hidden}.skip-link:focus{left:1rem;top:1rem;width:auto;height:auto;z-index:2000;background:#fff;color:var(--ink);padding:.65rem 1rem;border-radius:10px;box-shadow:var(--shadow)}
+        .sidebar{background:linear-gradient(180deg,#111827 0%,#172033 58%,#1f2937 100%);box-shadow:8px 0 30px rgba(16,24,40,.12);padding:1.25rem!important}
+        .brand-mark{width:46px;height:46px;margin:0 auto .65rem;display:grid;place-items:center;border-radius:14px;background:linear-gradient(135deg,var(--brand),#fb923c);font-weight:800;font-size:1.35rem;box-shadow:0 10px 24px rgba(249,115,22,.35)}
+        .sidebar h4{letter-spacing:.02em;margin-bottom:.25rem!important}.brand-subtitle{text-align:center;color:rgba(255,255,255,.62);font-size:.78rem;margin-bottom:1.4rem}
+        .sidebar .nav-link{display:flex;align-items:center;gap:.35rem;padding:.72rem .85rem;border-radius:11px;color:rgba(255,255,255,.78);font-weight:550;transition:.18s ease}
+        .sidebar .nav-link i{width:1.15rem;text-align:center}.sidebar .nav-link:hover{background:rgba(255,255,255,.09);transform:translateX(2px)}
+        .sidebar .nav-link.active{background:linear-gradient(90deg,var(--brand),#fb923c);color:#fff;box-shadow:0 8px 20px rgba(249,115,22,.28)}
+        .main-content{padding:2rem!important}.app-topbar{display:flex;justify-content:space-between;align-items:center;gap:1rem;margin-bottom:1.5rem;padding:1rem 1.2rem;background:rgba(255,255,255,.82);border:1px solid var(--line);border-radius:var(--radius);box-shadow:var(--shadow);backdrop-filter:blur(10px)}
+        .app-topbar h1{font-size:1.35rem;font-weight:800;margin:0}.app-topbar p{margin:.15rem 0 0;color:var(--muted);font-size:.92rem}.topbar-date{white-space:nowrap;color:var(--muted);font-weight:600;font-size:.9rem}
+        .content-section>h3,.content-section .d-flex>h3{font-size:1.55rem;font-weight:800;letter-spacing:-.02em}.content-section hr{border-color:var(--line);opacity:1;margin:1rem 0 1.4rem}
+        .card{border:1px solid var(--line);border-radius:var(--radius);box-shadow:var(--shadow);overflow:hidden}.card-header{background:#fff;border-bottom:1px solid var(--line);padding:1rem 1.15rem;font-weight:700}.card-body{padding:1.15rem}
+        .btn{border-radius:10px;font-weight:650;padding:.55rem 1rem}.btn-primary{background:var(--brand);border-color:var(--brand)}.btn-primary:hover,.btn-primary:focus{background:var(--brand-dark);border-color:var(--brand-dark)}
+        .form-control,.form-select{border-radius:10px;border-color:#d0d5dd;padding:.62rem .8rem}.form-control:focus,.form-select:focus{border-color:#fdba74;box-shadow:0 0 0 .22rem rgba(249,115,22,.16)}
+        .table{--bs-table-bg:transparent}.table thead th{color:var(--muted);font-size:.78rem;letter-spacing:.06em;text-transform:uppercase;border-bottom-color:var(--line)}
+        .badge{border-radius:999px;padding:.45em .7em}.network-status{border-radius:999px;box-shadow:var(--shadow);font-weight:650}
+        a:focus-visible,button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-visible{outline:3px solid rgba(249,115,22,.45);outline-offset:2px}
+        @media (max-width:767.98px){.sidebar{position:static;min-height:auto;width:100%}.sidebar .nav{flex-direction:row!important;flex-wrap:nowrap;overflow-x:auto;padding-bottom:.35rem}.sidebar .nav-link{white-space:nowrap}.main-content{margin-left:0;width:100%;padding:1rem!important}.app-topbar{align-items:flex-start;flex-direction:column}.topbar-date{white-space:normal}}
+        @media (prefers-reduced-motion:reduce){*{scroll-behavior:auto!important;transition:none!important}}
+
     </style>
 </head>
 <body>
+    <a class="skip-link" href="#dashboard">Skip to dashboard</a>
     <!-- Print Layout Template -->
     <div class="print-layout" id="print-receipt">
         <div class="text-center mb-3">
@@ -201,8 +231,8 @@
         <div class="row">
             <!-- Sidebar Navigation -->
             <div class="col-md-2 sidebar p-3">
-                <h4 class="text-center mb-4 text-white">Restaurant POS</h4>
-                <ul class="nav flex-column">
+                <div class="brand-mark" aria-hidden="true">R</div><h4 class="text-center text-white">Restaurant POS</h4><p class="brand-subtitle">Billing · Tables · Kitchen</p>
+                <nav aria-label="Restaurant POS sections"><ul class="nav flex-column">
                     <li class="nav-item">
                         <a class="nav-link active" href="#" data-section="dashboard">
                             <i class="fas fa-tachometer-alt me-2"></i>Dashboard
@@ -258,11 +288,15 @@
                             <i class="fas fa-database me-2"></i>Firebase Login
                         </a>
                     </li>
-                </ul>
+                </ul></nav>
             </div>
 
             <!-- Main Content Area -->
             <div class="col-md-10 p-4 main-content">
+                <header class="app-topbar">
+                    <div><h1>Restaurant operations</h1><p>Orders, tables, kitchen, menu and reports in one place.</p></div>
+                    <div class="topbar-date" id="app-current-date" aria-label="Current date"></div>
+                </header>
                 <!-- Firebase Auth Section -->
                 <div id="firebase-auth" class="content-section">
                     <h3><i class="fas fa-database me-2"></i>Firebase Authentication</h3>
@@ -3097,6 +3131,20 @@
             // Show welcome message
             showNotification('Restaurant POS system loaded successfully', 'success');
         });
+    </script>
+
+    <script>
+      (function(){
+        var d=document.getElementById('app-current-date');
+        if(d){d.textContent=new Intl.DateTimeFormat(undefined,{weekday:'short',day:'numeric',month:'short',year:'numeric'}).format(new Date());}
+        document.querySelectorAll('.sidebar .nav-link').forEach(function(link){
+          if(link.classList.contains('active')) link.setAttribute('aria-current','page');
+          link.addEventListener('click',function(){
+            document.querySelectorAll('.sidebar .nav-link').forEach(function(x){x.removeAttribute('aria-current');});
+            link.setAttribute('aria-current','page');
+          });
+        });
+      })();
     </script>
 </body>
 </html>
